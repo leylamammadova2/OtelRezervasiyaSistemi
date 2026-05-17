@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Müştərilər — RezervaPlus</title>
+  <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<nav class="navbar">
+  <a class="navbar-brand" href="../index.html">✦ RezervaPlus</a>
+  <div class="navbar-links">
+    <a href="../index.html">Otellər</a>
+    <a href="otaqlar.html">Otaqlar</a>
+    <a href="rezervasiyalar.html">Rezervasiyalar</a>
+    <a href="musteriler.html" class="active">Müştərilər</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-header">
+    <h1>Müştərilər <span>Siyahısı</span></h1>
+    <p>Qeydiyyatdan keçmiş bütün müştərilər</p>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;margin-bottom:1.5rem;">
+    <input class="form-control" id="searchInput" placeholder="Ad, soyad və ya email axtar..." style="max-width:320px" oninput="filterMusteriler()">
+    <button class="btn btn-primary" onclick="openModal('addMusteriModal')">+ Müştəri Əlavə Et</button>
+  </div>
+
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Ad Soyad</th><th>Email</th><th>Telefon</th><th>Qeydiyyat</th></tr>
+        </thead>
+        <tbody id="musteriTable"><tr><td colspan="5" style="color:var(--text-muted);text-align:center">Yüklənir...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addMusteriModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Yeni Müştəri</h2>
+      <button class="modal-close" onclick="closeModal('addMusteriModal')">✕</button>
+    </div>
+    <div id="musteriAlert"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+      <div class="form-group">
+        <label class="form-label">Ad</label>
+        <input class="form-control" id="musteriAd" placeholder="Anar">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Soyad</label>
+        <input class="form-control" id="musteriSoyad" placeholder="Hüseynov">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input class="form-control" id="musteriEmail" type="email" placeholder="anar@mail.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Şifrə</label>
+      <input class="form-control" id="musteriSifre" type="password">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Telefon</label>
+      <input class="form-control" id="musteriTelefon" placeholder="+994501234567">
+    </div>
+    <div style="display:flex;gap:1rem;justify-content:flex-end;">
+      <button class="btn btn-outline" onclick="closeModal('addMusteriModal')">Ləğv Et</button>
+      <button class="btn btn-primary" onclick="addMusteri()">Əlavə Et</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/main.js"></script>
+<script>
+let allMusteriler = [];
+
+async function loadMusteriler() {
+  try {
+    allMusteriler = await api.get('/musteri');
+    renderMusteriler(allMusteriler);
+  } catch(e) {
+    document.getElementById('musteriTable').innerHTML =
+      `<tr><td colspan="5" style="color:var(--danger);padding:1rem">Backend bağlı deyil.</td></tr>`;
+  }
+}
+
+function renderMusteriler(list) {
+  document.getElementById('musteriTable').innerHTML = list.length
+    ? list.map(m => `
+      <tr>
+        <td style="color:var(--text-muted)">#${m.id}</td>
+        <td><strong>${m.ad} ${m.soyad}</strong></td>
+        <td style="color:var(--text-muted)">${m.email}</td>
+        <td>${m.telefon || '—'}</td>
+        <td style="color:var(--text-muted);font-size:0.8rem">${new Date(m.qeydiyyatTarixi).toLocaleDateString('az-AZ')}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:2rem">Müştəri tapılmadı</td></tr>';
+}
+
+function filterMusteriler() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  renderMusteriler(allMusteriler.filter(m =>
+    `${m.ad} ${m.soyad} ${m.email}`.toLowerCase().includes(q)));
+}
+
+async function addMusteri() {
+  const data = {
+    ad: document.getElementById('musteriAd').value,
+    soyad: document.getElementById('musteriSoyad').value,
+    email: document.getElementById('musteriEmail').value,
+    sifreHash: document.getElementById('musteriSifre').value,
+    telefon: document.getElementById('musteriTelefon').value
+  };
+  try {
+    await api.post('/musteri/qeydiyyat', data);
+    closeModal('addMusteriModal');
+    loadMusteriler();
+  } catch(e) {
+    document.getElementById('musteriAlert').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+  }
+}
+
+loadMusteriler();
+</script>
+</body>
+</html>

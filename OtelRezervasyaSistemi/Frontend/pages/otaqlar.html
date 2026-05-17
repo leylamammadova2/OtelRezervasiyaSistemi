@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Otaqlar — RezervaPlus</title>
+  <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<nav class="navbar">
+  <a class="navbar-brand" href="../index.html">✦ RezervaPlus</a>
+  <div class="navbar-links">
+    <a href="../index.html">Otellər</a>
+    <a href="otaqlar.html" class="active">Otaqlar</a>
+    <a href="rezervasiyalar.html">Rezervasiyalar</a>
+    <a href="musteriler.html">Müştərilər</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-header">
+    <h1>Otaqlar <span>Siyahısı</span></h1>
+    <p>Bütün otellərə aid otaqlar</p>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; margin-bottom:1.5rem;">
+    <div style="display:flex; gap:0.5rem;">
+      <button class="btn btn-outline btn-sm" onclick="filterOtaqlar('all')">Hamısı</button>
+      <button class="btn btn-outline btn-sm" onclick="filterOtaqlar('true')">Mövcud</button>
+      <button class="btn btn-outline btn-sm" onclick="filterOtaqlar('false')">Dolu</button>
+    </div>
+    <button class="btn btn-primary" onclick="openModal('addOtaqModal')">+ Otaq Əlavə Et</button>
+  </div>
+
+  <div id="otaqGrid" class="grid-3"><p style="color:var(--text-muted)">Yüklənir...</p></div>
+</div>
+
+<div class="modal-overlay" id="addOtaqModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Yeni Otaq</h2>
+      <button class="modal-close" onclick="closeModal('addOtaqModal')">✕</button>
+    </div>
+    <div id="otaqAlert"></div>
+    <div class="form-group">
+      <label class="form-label">Otel</label>
+      <select class="form-control" id="otaqOtelId"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Otaq Nömrəsi</label>
+      <input class="form-control" id="otaqNomre" placeholder="101">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tipi</label>
+      <select class="form-control" id="otaqTipi">
+        <option>Standart</option>
+        <option>Lüks</option>
+        <option>Suite</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Gecəlik Qiymət (₼)</label>
+      <input class="form-control" id="otaqQiymet" type="number" placeholder="150">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Nəfər Sayı</label>
+      <input class="form-control" id="otaqNefer" type="number" placeholder="2">
+    </div>
+    <div style="display:flex;gap:1rem;justify-content:flex-end;">
+      <button class="btn btn-outline" onclick="closeModal('addOtaqModal')">Ləğv Et</button>
+      <button class="btn btn-primary" onclick="addOtaq()">Əlavə Et</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/main.js"></script>
+<script>
+let allOtaqlar = [];
+
+async function loadOtaqlar() {
+  try {
+    allOtaqlar = await api.get('/otaq');
+    renderOtaqlar(allOtaqlar);
+
+    const oteller = await api.get('/otel');
+    const sel = document.getElementById('otaqOtelId');
+    sel.innerHTML = oteller.map(o => `<option value="${o.id}">${o.ad}</option>`).join('');
+  } catch(e) {
+    document.getElementById('otaqGrid').innerHTML = `<p style="color:var(--danger)">Backend bağlı deyil.</p>`;
+  }
+}
+
+function filterOtaqlar(filter) {
+  if (filter === 'all') renderOtaqlar(allOtaqlar);
+  else renderOtaqlar(allOtaqlar.filter(o => String(o.movcudMu) === filter));
+}
+
+function renderOtaqlar(list) {
+  const tipIcon = { 'Standart': '🛏️', 'Lüks': '✨', 'Suite': '👑' };
+  document.getElementById('otaqGrid').innerHTML = list.map(o => `
+    <div class="card">
+      <div class="card-body">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.5rem;">
+          <div class="card-title">${tipIcon[o.tipi] || '🏠'} Otaq ${o.otaqNomresi}</div>
+          <span class="badge ${o.movcudMu ? 'badge-success' : 'badge-danger'}">${o.movcudMu ? 'Mövcud' : 'Dolu'}</span>
+        </div>
+        <div class="card-subtitle">${o.otel?.ad || ''}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;">
+          <div>
+            <span class="badge badge-gold">${o.tipi}</span>
+            <span style="color:var(--text-muted);font-size:0.8rem;margin-left:0.5rem">👥 ${o.neferSayi} nəfər</span>
+          </div>
+          <div class="price">${o.qiymetPerGece} ₼<span>/gecə</span></div>
+        </div>
+      </div>
+    </div>
+  `).join('') || '<p style="color:var(--text-muted)">Otaq tapılmadı.</p>';
+}
+
+async function addOtaq() {
+  const data = {
+    otelId: parseInt(document.getElementById('otaqOtelId').value),
+    otaqNomresi: document.getElementById('otaqNomre').value,
+    tipi: document.getElementById('otaqTipi').value,
+    qiymetPerGece: parseFloat(document.getElementById('otaqQiymet').value),
+    neferSayi: parseInt(document.getElementById('otaqNefer').value),
+    movcudMu: true
+  };
+  try {
+    await api.post('/otaq', data);
+    closeModal('addOtaqModal');
+    loadOtaqlar();
+  } catch(e) {
+    document.getElementById('otaqAlert').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+  }
+}
+
+loadOtaqlar();
+</script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rezervasiyalar — RezervaPlus</title>
+  <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<nav class="navbar">
+  <a class="navbar-brand" href="../index.html">✦ RezervaPlus</a>
+  <div class="navbar-links">
+    <a href="../index.html">Otellər</a>
+    <a href="otaqlar.html">Otaqlar</a>
+    <a href="rezervasiyalar.html" class="active">Rezervasiyalar</a>
+    <a href="musteriler.html">Müştərilər</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-header">
+    <h1>Rezervasiyalar <span>Paneli</span></h1>
+    <p>Bütün aktiv və keçmiş rezervasiyalar</p>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;margin-bottom:1.5rem;">
+    <div id="rezStats" style="display:flex;gap:1rem;"></div>
+    <button class="btn btn-primary" onclick="openModal('addRezModal')">+ Rezervasiya Yarat</button>
+  </div>
+
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Müştəri</th>
+            <th>Otel / Otaq</th>
+            <th>Giriş</th>
+            <th>Çıxış</th>
+            <th>Məbləğ</th>
+            <th>Status</th>
+            <th>Əməliyyat</th>
+          </tr>
+        </thead>
+        <tbody id="rezTable"><tr><td colspan="8" style="color:var(--text-muted);text-align:center">Yüklənir...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addRezModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Yeni Rezervasiya</h2>
+      <button class="modal-close" onclick="closeModal('addRezModal')">✕</button>
+    </div>
+    <div id="rezAlert"></div>
+    <div class="form-group">
+      <label class="form-label">Müştəri</label>
+      <select class="form-control" id="rezMusteri"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Otaq</label>
+      <select class="form-control" id="rezOtaq"></select>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+      <div class="form-group">
+        <label class="form-label">Giriş Tarixi</label>
+        <input class="form-control" id="rezGiris" type="date">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Çıxış Tarixi</label>
+        <input class="form-control" id="rezCixis" type="date">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Qeyd (ixtiyari)</label>
+      <textarea class="form-control" id="rezQeyd" rows="2"></textarea>
+    </div>
+    <div style="display:flex;gap:1rem;justify-content:flex-end;">
+      <button class="btn btn-outline" onclick="closeModal('addRezModal')">Ləğv Et</button>
+      <button class="btn btn-primary" onclick="addRez()">Yarat</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/main.js"></script>
+<script>
+const statusBadge = (s) => {
+  const m = { 'Gozlenilir': 'badge-gold', 'Tesdiklendi': 'badge-success', 'Legv edildi': 'badge-danger' };
+  return `<span class="badge ${m[s] || 'badge-gold'}">${s}</span>`;
+};
+
+const fmt = (d) => new Date(d).toLocaleDateString('az-AZ');
+
+async function loadRezervasyalar() {
+  try {
+    const list = await api.get('/rezervasiya');
+
+    const total = list.reduce((s, r) => s + r.umumliQiymet, 0);
+    const active = list.filter(r => r.status !== 'Legv edildi').length;
+    document.getElementById('rezStats').innerHTML = `
+      <div class="stat-card" style="min-width:120px"><div class="stat-value">${list.length}</div><div class="stat-label">Ümumi</div></div>
+      <div class="stat-card" style="min-width:120px"><div class="stat-value">${active}</div><div class="stat-label">Aktiv</div></div>
+      <div class="stat-card" style="min-width:140px"><div class="stat-value">${total.toFixed(0)} ₼</div><div class="stat-label">Gəlir</div></div>
+    `;
+
+    document.getElementById('rezTable').innerHTML = list.length
+      ? list.map(r => `
+        <tr>
+          <td style="color:var(--text-muted)">#${r.id}</td>
+          <td>${r.musteriAd}</td>
+          <td>${r.otelAd} / <strong>${r.otaqNomresi}</strong></td>
+          <td>${fmt(r.girisTarixi)}</td>
+          <td>${fmt(r.cixisTarixi)}</td>
+          <td><span class="price" style="font-size:1rem">${r.umumliQiymet} ₼</span></td>
+          <td>${statusBadge(r.status)}</td>
+          <td>${r.status !== 'Legv edildi'
+            ? `<button class="btn btn-danger btn-sm" onclick="legvEt(${r.id})">Ləğv Et</button>`
+            : '—'
+          }</td>
+        </tr>
+      `).join('')
+      : '<tr><td colspan="8" style="color:var(--text-muted);text-align:center;padding:2rem">Rezervasiya yoxdur</td></tr>';
+
+    const musteriler = await api.get('/musteri');
+    document.getElementById('rezMusteri').innerHTML = musteriler.map(m =>
+      `<option value="${m.id}">${m.ad} ${m.soyad}</option>`).join('');
+
+    const otaqlar = await api.get('/otaq/movcud');
+    document.getElementById('rezOtaq').innerHTML = otaqlar.map(o =>
+      `<option value="${o.id}">${o.otel?.ad} — Otaq ${o.otaqNomresi} (${o.qiymetPerGece}₼/gecə)</option>`).join('');
+
+  } catch(e) {
+    document.getElementById('rezTable').innerHTML =
+      `<tr><td colspan="8" style="color:var(--danger);padding:1rem">Backend bağlı deyil.</td></tr>`;
+  }
+}
+
+async function addRez() {
+  const data = {
+    musteriId: parseInt(document.getElementById('rezMusteri').value),
+    otaqId: parseInt(document.getElementById('rezOtaq').value),
+    girisTarixi: document.getElementById('rezGiris').value,
+    cixisTarixi: document.getElementById('rezCixis').value,
+    qeyd: document.getElementById('rezQeyd').value
+  };
+  try {
+    await api.post('/rezervasiya', data);
+    closeModal('addRezModal');
+    loadRezervasyalar();
+  } catch(e) {
+    document.getElementById('rezAlert').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+  }
+}
+
+async function legvEt(id) {
+  if (!confirm('Bu rezervasiyanı ləğv etmək istəyirsiniz?')) return;
+  try {
+    await api.patch(`/rezervasiya/${id}/legvet`);
+    loadRezervasyalar();
+  } catch(e) { alert(e.message); }
+}
+
+loadRezervasyalar();
+</script>
+</body>
+</html>

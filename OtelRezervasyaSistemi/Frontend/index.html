@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Otel Rezervasiya Sistemi</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="index.html">✦ RezervaPlus</a>
+  <div class="navbar-links">
+    <a href="index.html" class="active">Otellər</a>
+    <a href="pages/otaqlar.html">Otaqlar</a>
+    <a href="pages/rezervasiyalar.html">Rezervasiyalar</a>
+    <a href="pages/musteriler.html">Müştərilər</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-header">
+    <h1>Otellər <span>Siyahısı</span></h1>
+    <p>Sistemdə qeydiyyatda olan bütün otellər</p>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem;">
+    <div id="statsRow" style="display:flex; gap:1rem;"></div>
+    <button class="btn btn-primary" onclick="openModal('addOtelModal')">+ Otel Əlavə Et</button>
+  </div>
+
+  <div id="otelGrid" class="grid-3">
+    <p style="color:var(--text-muted)">Yüklənir...</p>
+  </div>
+</div>
+
+<!-- Add Otel Modal -->
+<div class="modal-overlay" id="addOtelModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Yeni Otel</h2>
+      <button class="modal-close" onclick="closeModal('addOtelModal')">✕</button>
+    </div>
+    <div id="modalAlert"></div>
+    <div class="form-group">
+      <label class="form-label">Otel Adı</label>
+      <input class="form-control" id="otelAd" placeholder="Grand Baku Hotel">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Şəhər</label>
+      <input class="form-control" id="otelSehir" placeholder="Bakı">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Ünvan</label>
+      <input class="form-control" id="otelAdres" placeholder="Nizami küçəsi 12">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Ulduz Sayı</label>
+      <select class="form-control" id="otelUlduz">
+        <option value="3">3 ★★★</option>
+        <option value="4">4 ★★★★</option>
+        <option value="5">5 ★★★★★</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Açıqlama</label>
+      <textarea class="form-control" id="otelAciklama" rows="2" placeholder="Otel haqqında qısa məlumat..."></textarea>
+    </div>
+    <div style="display:flex; gap:1rem; justify-content:flex-end;">
+      <button class="btn btn-outline" onclick="closeModal('addOtelModal')">Ləğv Et</button>
+      <button class="btn btn-primary" onclick="addOtel()">Əlavə Et</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/main.js"></script>
+<script>
+async function loadOteller() {
+  try {
+    const oteller = await api.get('/otel');
+    const grid = document.getElementById('otelGrid');
+
+    document.getElementById('statsRow').innerHTML = `
+      <div class="stat-card" style="min-width:120px">
+        <div class="stat-value">${oteller.length}</div>
+        <div class="stat-label">Otel</div>
+      </div>
+      <div class="stat-card" style="min-width:120px">
+        <div class="stat-value">${oteller.reduce((s,o) => s + (o.otaqlar?.length || 0), 0)}</div>
+        <div class="stat-label">Otaq</div>
+      </div>
+    `;
+
+    if (!oteller.length) {
+      grid.innerHTML = '<p style="color:var(--text-muted)">Hələ heç bir otel yoxdur.</p>';
+      return;
+    }
+
+    grid.innerHTML = oteller.map(o => `
+      <div class="card">
+        <div class="card-img">🏨</div>
+        <div class="card-body">
+          <div class="stars">${stars(o.ulduzSayi || 4)}</div>
+          <div class="card-title">${o.ad}</div>
+          <div class="card-subtitle">📍 ${o.sehir} — ${o.adres}</div>
+          ${o.aciklama ? `<p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">${o.aciklama}</p>` : ''}
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem;">
+            <span class="badge badge-gold">${o.otaqlar?.length || 0} Otaq</span>
+            <button class="btn btn-outline btn-sm" onclick="deleteOtel(${o.id})">Sil</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {
+    document.getElementById('otelGrid').innerHTML = 
+      `<p style="color:var(--danger)">Backend bağlantısı yoxdur. Schema.sql ilə DB yaradın və backend-i başladın.</p>`;
+  }
+}
+
+async function addOtel() {
+  const data = {
+    ad: document.getElementById('otelAd').value,
+    sehir: document.getElementById('otelSehir').value,
+    adres: document.getElementById('otelAdres').value,
+    ulduzSayi: parseInt(document.getElementById('otelUlduz').value),
+    aciklama: document.getElementById('otelAciklama').value
+  };
+  try {
+    await api.post('/otel', data);
+    closeModal('addOtelModal');
+    loadOteller();
+  } catch(e) {
+    document.getElementById('modalAlert').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+  }
+}
+
+async function deleteOtel(id) {
+  if (!confirm('Bu oteli silmək istəyirsiniz?')) return;
+  try {
+    await fetch(`http://localhost:5000/api/otel/${id}`, { method: 'DELETE' });
+    loadOteller();
+  } catch(e) { alert(e.message); }
+}
+
+loadOteller();
+</script>
+</body>
+</html>
